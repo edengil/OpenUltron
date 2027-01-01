@@ -119,9 +119,11 @@ desktop = [
 # present on PATH (brew install espeak-ng) for out-of-dictionary words.
 voice = [
     "kokoro>=0.9",
+    "edge-tts>=7.0",  # ultron_voice._synth imports edge_tts directly
     "soundfile>=0.12",
     "sounddevice>=0.5",  # play_wav / record_until_silence in speech/voice_io.py
     "numpy>=1.24",
+    "scipy>=1.11",  # ultron_voice.fx imports scipy.signal directly
 ]
 openhands = ["openhands-sdk>=1.0; python_version >= '3.12'"]
 # Apple Foundation Models (on-device AFM 3). Needs an Apple Silicon Mac on
@@ -181,6 +183,7 @@ ultron-desktop = [
     "pillow>=10.0",
     "openwakeword>=0.6",
     "edge-tts>=7.0",
+    "scipy>=1.11",  # ultron_voice.fx; was only here transitively via openwakeword
     "icalendar>=6.0",
     "recurring-ical-events>=3.0",
 ]

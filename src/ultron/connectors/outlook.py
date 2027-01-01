@@ -52,7 +52,13 @@ class OutlookConnector(GmailIMAPConnector):
         since: Optional[datetime] = None,
         cursor: Optional[str] = None,
     ) -> Iterator[Document]:
-        for doc in super().sync(since=since, cursor=cursor):
-            doc.source = "outlook"
-            doc.doc_id = doc.doc_id.replace("gmail:", "outlook:", 1)
-            yield doc
+        inner = super().sync(since=since, cursor=cursor)
+        try:
+            for doc in inner:
+                doc.source = "outlook"
+                doc.doc_id = doc.doc_id.replace("gmail:", "outlook:", 1)
+                yield doc
+        finally:
+            # Same close-propagation as IMAPConnector.sync: an early close
+            # here must reach the base sync so its IMAP logout runs.
+            inner.close()

@@ -21,32 +21,81 @@ from ultron import languages
 VOICE = os.environ.get("ULTRON_VOICE", "en-US-ChristopherNeural")
 PITCH = os.environ.get("ULTRON_PITCH", "-12Hz")
 RATE = os.environ.get("ULTRON_RATE", "-6%")
-# Hindi (Devanagari) read by an English voice comes out mangled: it gets a Hindi voice.
-HINDI_VOICE = os.environ.get("ULTRON_HINDI_VOICE", languages.get("hi")["tts_voice"])
-# Hindi in Latin letters ("haan sir, koi aur baat") too: the model often writes it that
-# way, and the Hindi voice reads it far better (Whisper check: 0.97 vs 0.78 match).
-# ponytail: a word list, not a language model; grow it from what Ultron actually says.
-_HINGLISH = set(languages.get("hi")["latin_words"])
+# A non-English script read by an English voice comes out mangled, so every
+# language pack carries its own voice, and detection is data-driven off the packs:
+# a pack claims a text whose letters are its script, or whose Latin-letter words
+# are mostly its own (the model often writes Hindi or Hebrew that way, and the
+# matching voice reads it far better: Whisper check 0.97 vs 0.78 for Hindi).
+# ponytail: word lists, not a language model; grow them from what Ultron says.
+_LEGACY_ENV = {"hi": "ULTRON_HINDI_VOICE"}
+
+
+def _pack_voice(code: str) -> str:
+    env = os.environ.get(_LEGACY_ENV.get(code, "")) or os.environ.get(
+        f"ULTRON_{code.upper()}_VOICE"
+    )
+    return env or languages.get(code)["tts_voice"]
+
+
+_VOICES = {code: _pack_voice(code) for code in languages.packs() if code != "en"}
+_LATIN_WORDS = {
+    code: set(pack["latin_words"])
+    for code, pack in languages.packs().items()
+    if pack.get("latin_words")
+}
+
+
+def detect_language(text: str) -> str | None:
+    """The code of the pack that claims this text, or None for English."""
+    for code, pack in languages.packs().items():
+        if pack.get("script") and re.search(pack["script"], text):
+            return code
+    words = re.findall(r"[a-z]+", text.lower())
+    if not words:
+        return None
+    best, best_hits = None, 0
+    for code, known in _LATIN_WORDS.items():
+        hits = sum(w in known for w in words)
+        if hits > best_hits:
+            best, best_hits = code, hits
+    if best_hits >= 2 and best_hits >= 0.25 * len(words):
+        return best
+    return None
+
+
+def voice_for(text: str) -> str | None:
+    """The pack voice for this text's language, or None to use the default."""
+    code = detect_language(text)
+    return _VOICES.get(code) if code else None
+
+
+# Backwards-compatible names for the first non-English pack.
+HINDI_VOICE = _VOICES["hi"]
+_HINGLISH = _LATIN_WORDS["hi"]
+HEBREW_VOICE = _VOICES.get("he")
 
 
 def is_hindi(text: str) -> bool:
     """Devanagari, or mostly Hindi words written in Latin letters."""
-    if re.search(languages.get("hi")["script"], text):
-        return True
-    words = re.findall(r"[a-z]+", text.lower())
-    hits = sum(w in _HINGLISH for w in words)
-    return hits >= 2 and hits >= 0.25 * len(words)
+    return detect_language(text) == "hi"
+
+
+def is_hebrew(text: str) -> bool:
+    """Hebrew letters, or mostly Hebrew words written in Latin letters."""
+    return detect_language(text) == "he"
 
 
 def fx(audio: np.ndarray, sr: int, amount: float | None = None) -> np.ndarray:
     """Metallic resonance + a second, slightly late voice + a faint digital buzz."""
-    from scipy.signal import butter, lfilter
-
     k = float(os.environ.get("ULTRON_FX", "1")) if amount is None else amount
     x = audio.mean(axis=1) if audio.ndim > 1 else audio
     x = x.astype(np.float32)
     if k <= 0:
         return x
+    try:
+        from scipy.signal import butter, lfilter
+    except ImportError:
+        return x  # no scipy: speak clean rather than not at all
     d = int(sr * 0.0085)  # ~118 Hz comb = hollow metal-mask ring
     a = np.zeros(d + 1)
     a[0], a[d] = 1.0, -0.5
@@ -112,7 +161,7 @@ def _synth(text: str, voice: str | None) -> tuple[np.ndarray, int]:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
-            HINDI_VOICE if is_hindi(text) else voice or VOICE,
+            voice_for(text) or voice or VOICE,
             rate=RATE,
             pitch=PITCH,
         ).stream():
@@ -151,6 +200,12 @@ if __name__ == "__main__":
     assert is_hindi("नमस्ते सर")
     assert not is_hindi("It's 12:26 AM. Your latest email is from GitHub.")
     assert not is_hindi("Open my email and read the latest message to me.")
+    assert is_hebrew("שלום אדוני, מה שלומך היום?")
+    assert is_hebrew("ken sababa, yalla bo nelech")
+    assert not is_hebrew("Open my email and read the latest message to me.")
+    assert voice_for("שלום, מה קורה?") == "he-IL-AvriNeural"
+    assert voice_for("नमस्ते सर") == "hi-IN-MadhurNeural"
+    assert voice_for("Open my email.") is None
     print("ultron fx ok")
     if len(sys.argv) > 1:  # python -m ultron.ultron_voice out.wav "text"
         a, r = synth(

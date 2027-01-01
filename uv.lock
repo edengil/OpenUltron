@@ -4894,10 +4894,13 @@ ultron-desktop = [
     { name = "pillow" },
     { name = "pystray" },
     { name = "recurring-ical-events" },
+    { name = "scipy" },
 ]
 voice = [
+    { name = "edge-tts" },
     { name = "kokoro" },
     { name = "numpy" },
+    { name = "scipy" },
     { name = "sounddevice" },
     { name = "soundfile" },
 ]
@@ -4933,6 +4936,7 @@ requires-dist = [
     { name = "docker", marker = "extra == 'sandbox-docker'", specifier = ">=7.0" },
     { name = "dspy", marker = "extra == 'learning-dspy'", specifier = ">=3.5.0" },
     { name = "edge-tts", marker = "extra == 'ultron-desktop'", specifier = ">=7.0" },
+    { name = "edge-tts", marker = "extra == 'voice'", specifier = ">=7.0" },
     { name = "faiss-cpu", marker = "extra == 'memory-faiss'", specifier = ">=1.7" },
     { name = "fastapi", marker = "extra == 'desktop'", specifier = ">=0.110" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.110" },
@@ -5009,6 +5013,8 @@ requires-dist = [
     { name = "rich", specifier = ">=13" },
     { name = "rocketchat-api", marker = "extra == 'channel-rocketchat'", specifier = ">=1.30" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4" },
+    { name = "scipy", marker = "extra == 'ultron-desktop'", specifier = ">=1.11" },
+    { name = "scipy", marker = "extra == 'voice'", specifier = ">=1.11" },
     { name = "sentence-transformers", marker = "extra == 'memory-faiss'", specifier = ">=2.2" },
     { name = "slack-sdk", marker = "extra == 'channel-slack'", specifier = ">=3.27" },
     { name = "slixmpp", marker = "extra == 'channel-xmpp'", specifier = ">=1.8" },
