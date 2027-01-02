@@ -157,19 +157,40 @@ def _synth(text: str, voice: str | None) -> tuple[np.ndarray, int]:
     import edge_tts
     import soundfile as sf
 
-    async def grab() -> bytes:
+    async def grab(**kwargs: str) -> bytes:
         buf = b""
         async for chunk in edge_tts.Communicate(
             text,
             voice_for(text) or voice or VOICE,
-            rate=RATE,
-            pitch=PITCH,
+            **kwargs,
         ).stream():
             if chunk["type"] == "audio":
                 buf += chunk["data"]
         return buf
 
-    data, sr = sf.read(io.BytesIO(asyncio.run(grab())), dtype="float32")
+    # Some voices reject the deep default pitch: both Hebrew voices
+    # (he-IL-AvriNeural, he-IL-HilaNeural) return NoAudioReceived below
+    # about -8Hz, while PITCH defaults to -12Hz for the English voice.
+    # Degrade the prosody step by step instead of failing the utterance.
+    attempts = (
+        {"rate": RATE, "pitch": PITCH},
+        {"rate": RATE, "pitch": "-8Hz"},
+        {"rate": RATE},
+        {},
+    )
+    raw = b""
+    last_error: Exception | None = None
+    for kwargs in attempts:
+        try:
+            raw = asyncio.run(grab(**kwargs))
+            break
+        except edge_tts.exceptions.NoAudioReceived as exc:
+            last_error = exc
+    if not raw:
+        assert last_error is not None
+        raise last_error
+
+    data, sr = sf.read(io.BytesIO(raw), dtype="float32")
     return fx(trim(data, sr), sr), sr
 
 
